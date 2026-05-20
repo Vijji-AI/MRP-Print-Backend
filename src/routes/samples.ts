@@ -46,8 +46,12 @@ const sampleBodySchema = z.object({
 // Only available to customers whose allowPdf flag is true (enforced here).
 // Body: { pdfBase64: string }  (raw base64, no data-URL prefix)
 // Response: { columns: string[], rows: Record<string, string|number>[] }
+//
+// 9MB schema cap is intentionally a little under Express's 10MB body limit
+// (app.ts) so we reject in Zod with a useful error message before Express
+// truncates the request. Raising this requires raising the Express limit too.
 const parsePdfSchema = z.object({
-  pdfBase64: z.string().min(100, 'No PDF content received.').max(28_000_000),
+  pdfBase64: z.string().min(100, 'No PDF content received.').max(9_000_000, 'PDF is too large. Please upload a file smaller than ~6.5MB.'),
 });
 
 router.post('/parse-pdf', validate(parsePdfSchema), async (req, res, next) => {

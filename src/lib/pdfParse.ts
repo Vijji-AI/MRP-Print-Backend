@@ -96,8 +96,10 @@ export async function parsePdfTable(pdfBase64: string): Promise<ParsedPdfTable> 
   const nativeBase = geminiNativeBase();
   const model = config.openaiModel ?? 'gemini-2.0-flash';
 
-  // Gemini generateContent endpoint: POST /v1beta/models/{model}:generateContent?key={apiKey}
-  const url = `${nativeBase}/models/${model}:generateContent?key=${config.openaiApiKey}`;
+  // Gemini generateContent endpoint. The API key is sent in the x-goog-api-key
+  // header instead of the URL query string so it doesn't end up in proxy
+  // access logs or browser referrer chains.
+  const url = `${nativeBase}/models/${model}:generateContent`;
 
   const requestBody = {
     system_instruction: {
@@ -130,7 +132,10 @@ export async function parsePdfTable(pdfBase64: string): Promise<ParsedPdfTable> 
   try {
     res = await fetch(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: {
+        'content-type': 'application/json',
+        'x-goog-api-key': config.openaiApiKey,
+      },
       body: JSON.stringify(requestBody),
     });
   } catch (e) {

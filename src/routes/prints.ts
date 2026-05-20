@@ -13,10 +13,13 @@ const router = Router();
 router.use(requireAuth);
 router.use(requireCustomer);
 
+// labelCount cap is aligned with pdfBodySchema.rows.max (10,000) so the
+// audit-log can never claim more labels than the renderer would actually
+// produce. Raise both together if you raise the renderer cap.
 const recordSchema = z.object({
   sampleId: z.string().optional(),
   sampleName: z.string().min(1).max(200),
-  labelCount: z.number().int().min(1).max(100_000),
+  labelCount: z.number().int().min(1).max(10_000),
 });
 
 router.get('/', async (req, res, next) => {

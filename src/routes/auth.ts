@@ -10,6 +10,8 @@ import { validate } from '../middleware/validate';
 import { requireAuth } from '../middleware/auth';
 import { createOtp, verifyOtp } from '../lib/otpStore';
 import { sendSms } from '../lib/sms';
+import { config } from '../config';
+import jwt from 'jsonwebtoken';
 
 const router = Router();
 
@@ -179,18 +181,18 @@ async function registerDeviceOrThrow(
 
 // ---------- OTP helpers ----------
 
-const OTP_TOKEN_SECRET = process.env.JWT_SECRET ?? 'dev-secret';
-const OTP_TOKEN_TTL    = 10 * 60; // 10 minutes in seconds
+// Use the same validated JWT secret the rest of the app uses, never a
+// silent 'dev-secret' fallback (which would let an attacker forge phone-
+// verification tokens whenever JWT_SECRET happened to be unset).
+const OTP_TOKEN_TTL = 10 * 60; // 10 minutes in seconds
 
 function signPhoneToken(phone: string): string {
-  const jwt = require('jsonwebtoken');
-  return jwt.sign({ phone, purpose: 'phone-verified' }, OTP_TOKEN_SECRET, { expiresIn: OTP_TOKEN_TTL });
+  return jwt.sign({ phone, purpose: 'phone-verified' }, config.jwtSecret, { expiresIn: OTP_TOKEN_TTL });
 }
 
 function verifyPhoneToken(token: string): string | null {
   try {
-    const jwt = require('jsonwebtoken');
-    const payload = jwt.verify(token, OTP_TOKEN_SECRET) as { phone?: string; purpose?: string };
+    const payload = jwt.verify(token, config.jwtSecret) as { phone?: string; purpose?: string };
     if (payload.purpose !== 'phone-verified' || !payload.phone) return null;
     return payload.phone;
   } catch {

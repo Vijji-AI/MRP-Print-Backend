@@ -327,7 +327,14 @@ async function renderOneLabel(
     if (colRemainingY() <= 0) return y;
 
     if (f.kind === 'barcode') {
-      const value = resolveValue(f, row) || '0000000';
+      // Skip silently when the row has no value for this column. Previously
+      // we substituted "0000000", which printed a misleading-but-real
+      // barcode on labels whose source row was blank. Returning early
+      // leaves a small gap; that's clearly wrong-looking and prompts the
+      // user to investigate, rather than producing a fake barcode that
+      // scans to zeros.
+      const value = resolveValue(f, row);
+      if (!value) return y;
       const barcodeHeightPt = Math.min(mmToPt(barcodeMaxMm), colRemainingY());
       const png = await renderBarcodePNG(value);
       if (f.align === 'center' || f.align === 'right') {

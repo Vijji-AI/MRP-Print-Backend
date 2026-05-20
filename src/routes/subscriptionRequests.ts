@@ -67,6 +67,17 @@ const updateSchema = z.object({
 // PUT /api/subscription-requests/:id — admin approves or rejects a request.
 // On approval: updates the customer's maxSamples, maxDevices, and activates
 // their subscription for the requested number of months.
+//
+// Date semantics (extend, don't reset):
+//   - If the customer already has an active subscriptionUntil in the future,
+//     the new period is APPENDED to that date (today's renewal extends the
+//     existing one, not overwrites it). Otherwise the period starts from now.
+//   This matches the payment flow's behaviour in payments.ts and prevents an
+//   early renewer from losing the days they already paid for.
+//
+// Atomicity: both writes (mark request approved + update customer) run inside
+// a single prisma.$transaction so a partial failure leaves neither side updated,
+// instead of marking the request approved with no plan applied to the customer.
 router.put('/:id', validate(updateSchema), async (req, res, next) => {
   try {
     const auth = req.auth!;
@@ -77,27 +88,46 @@ router.put('/:id', validate(updateSchema), async (req, res, next) => {
     if (sr.status !== 'pending') throw forbidden('Request has already been processed.');
 
     const body = req.body as z.infer<typeof updateSchema>;
-    const updated = await prisma.subscriptionRequest.update({
-      where: { id: sr.id },
-      data: { status: body.status },
-      include: { customer: { select: { name: true, email: true } } },
-    });
 
-    // On approval: apply the requested plan to the customer account
+    // Approval path: do both writes atomically.
     if (body.status === 'approved') {
-      const until = new Date();
-      until.setMonth(until.getMonth() + sr.planMonths);
-      await prisma.customer.update({
+      const customer = await prisma.customer.findUnique({
         where: { id: sr.customerId },
-        data: {
-          maxSamples: sr.maxSamples,
-          maxDevices: sr.maxDevices,
-          subscriptionStatus: 'active',
-          subscriptionUntil: until,
-        },
+        select: { subscriptionUntil: true },
       });
+      if (!customer) throw notFound('Customer not found.');
+
+      const base = customer.subscriptionUntil && customer.subscriptionUntil > new Date()
+        ? new Date(customer.subscriptionUntil)
+        : new Date();
+      base.setMonth(base.getMonth() + sr.planMonths);
+
+      const [updated] = await prisma.$transaction([
+        prisma.subscriptionRequest.update({
+          where: { id: sr.id },
+          data: { status: 'approved' },
+          include: { customer: { select: { name: true, email: true } } },
+        }),
+        prisma.customer.update({
+          where: { id: sr.customerId },
+          data: {
+            maxSamples: sr.maxSamples,
+            maxDevices: sr.maxDevices,
+            subscriptionStatus: 'active',
+            subscriptionUntil: base,
+          },
+        }),
+      ]);
+
+      return res.json(subscriptionRequestDTO(updated));
     }
 
+    // Rejection path: only the request row changes.
+    const updated = await prisma.subscriptionRequest.update({
+      where: { id: sr.id },
+      data: { status: 'rejected' },
+      include: { customer: { select: { name: true, email: true } } },
+    });
     res.json(subscriptionRequestDTO(updated));
   } catch (e) { next(e); }
 });
