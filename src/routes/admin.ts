@@ -51,7 +51,7 @@ const customerUpdateSchema = z.object({
 });
 
 const subscriptionSchema = z.object({
-  status: z.enum(['inactive', 'active', 'expired']),
+  status: z.enum(['trial', 'active', 'expired']),
   until: z.string().datetime().optional().nullable(),
 });
 
@@ -75,6 +75,8 @@ router.post('/customers', validate(customerCreateSchema), async (req, res, next)
         passwordHash,
         organization: body.organization,
         phone: body.phone,
+        // Admin-created accounts also start on the 7-day free trial.
+        subscriptionStatus: 'trial',
       },
     });
     res.status(201).json(customerDTO(created));

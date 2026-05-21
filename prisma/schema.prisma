@@ -17,7 +17,7 @@ model Customer {
   passwordHash       String
   organization       String?
   phone              String?
-  subscriptionStatus String     @default("inactive") // inactive | active | expired
+  subscriptionStatus String     @default("trial") // trial | active | expired
   subscriptionUntil  DateTime?
   totalPrints        Int        @default(0)
   // Max number of samples this customer can create. New customers default to 3;

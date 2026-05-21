@@ -1,21 +1,32 @@
 // Helpers to project DB rows into the JSON shape the frontend expects.
 import type { Customer, Sample, Payment, Settings, PrintRun, Admin, Device, PaperSize, SubscriptionRequest } from '@prisma/client';
 
+/** Length of the free trial granted to every new customer. */
+const TRIAL_MS = 7 * 24 * 60 * 60 * 1000;
+
 export const customerDTO = (c: Customer) => {
-  // Lazy expiry: if an admin set status='active' but the until-date has passed,
-  // project it as 'expired' so the frontend treats them as inactive without
-  // needing a background job to flip the row.
-  const expired =
-    c.subscriptionStatus === 'active' &&
+  // Treat any legacy 'inactive' rows (pre-trial-status migration) as 'trial'
+  // so status handling stays uniform even if a row slipped past the backfill.
+  const rawStatus = c.subscriptionStatus === 'inactive' ? 'trial' : c.subscriptionStatus;
+
+  // Lazy expiry — projected at read time so no background job is needed:
+  //  • active  → expired once the subscriptionUntil date has passed.
+  //  • trial   → expired once 7 days have elapsed since the account was created.
+  const activeExpired =
+    rawStatus === 'active' &&
     !!c.subscriptionUntil &&
     c.subscriptionUntil.getTime() < Date.now();
+  const trialExpired =
+    rawStatus === 'trial' &&
+    c.createdAt.getTime() + TRIAL_MS < Date.now();
+
   return {
     id: c.id,
     name: c.name,
     email: c.email,
     organization: c.organization ?? undefined,
     phone: c.phone ?? undefined,
-    subscriptionStatus: expired ? 'expired' : c.subscriptionStatus,
+    subscriptionStatus: activeExpired || trialExpired ? 'expired' : rawStatus,
     subscriptionUntil: c.subscriptionUntil?.toISOString() ?? undefined,
     totalPrints: c.totalPrints,
     maxSamples: c.maxSamples,

@@ -307,7 +307,8 @@ router.post('/signup', authLimiter, validate(signupSchema), async (req, res, nex
 
     const passwordHash = await hashPassword(password);
     const customer = await prisma.customer.create({
-      data: { name, email, passwordHash, organization, phone },
+      // Every new account starts on a 7-day free trial.
+      data: { name, email, passwordHash, organization, phone, subscriptionStatus: 'trial' },
     });
     const boundDevice = await registerDeviceOrThrow(
       customer.id, deviceId, req.header('user-agent') ?? undefined,
