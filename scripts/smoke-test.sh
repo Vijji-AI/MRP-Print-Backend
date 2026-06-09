@@ -50,9 +50,15 @@ green "admin token acquired"
 cyan "→ customer signup"
 RAND=$(date +%s)
 CUST_EMAIL="smoke+$RAND@example.com"
+# Password must satisfy the strong-password regex (8+, uppercase, digit, symbol).
+# Phone is the standard +977 + 10-digit Nepali mobile format the validator
+# accepts. acceptedTerms must be true so signup doesn't reject on the legal gate.
+# When AAKASH_SMS_AUTH_TOKEN is set, signup additionally requires a phoneToken
+# from OTP verify — this smoke test only works against a backend without SMS
+# enabled (which is the default for local dev).
 CUST_RESP=$(curl -sf -X POST "$API/api/auth/signup" \
   -H 'content-type: application/json' \
-  -d "{\"name\":\"Smoke Tester\",\"email\":\"$CUST_EMAIL\",\"password\":\"hunter2!\",\"organization\":\"QA\"}")
+  -d "{\"name\":\"Smoke Tester\",\"email\":\"$CUST_EMAIL\",\"password\":\"Hunter2!@\",\"organization\":\"QA\",\"phone\":\"+9779800000000\",\"acceptedTerms\":true}")
 CUST_TOKEN=$(echo "$CUST_RESP" | jq -r .token)
 [ -n "$CUST_TOKEN" ] && [ "$CUST_TOKEN" != "null" ] || { red "signup failed: $CUST_RESP"; exit 1; }
 green "customer signed up: $CUST_EMAIL"
