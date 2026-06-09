@@ -14,12 +14,21 @@ import { HttpError } from './errors';
 // the UI's DEFAULT_FIELDS shape is the source of truth.
 const fieldSchema = z.object({
   kind: z.enum(['text', 'product', 'mrp', 'sku', 'barcode', 'qrcode', 'date', 'custom']),
-  label: z.string().min(1).max(80),
+  // Kept lenient on purpose: a missing/empty label or an out-of-range font size
+  // must NOT fail the whole request (the UI fills sensible defaults and
+  // recomputes font sizes to fit the chosen paper).
+  label: z.string().max(80).optional(),
   staticValue: z.string().max(200).optional(),
   columnKey: z.string().max(40).optional(),
-  fontSize: z.number().int().min(6).max(72).optional(),
+  fontSize: z.number().int().min(1).max(200).optional(),
   bold: z.boolean().optional(),
   align: z.enum(['left', 'center', 'right']).optional(),
+  // Layout: true when this field shares one printed row with the NEXT field
+  // (e.g. a barcode + QR + date all on the same line).
+  inlineWithNext: z.boolean().optional(),
+  // Date controls (only meaningful when kind === 'date').
+  dateMode: z.enum(['today', 'custom']).optional(),
+  dateFormat: z.string().max(40).optional(),
 });
 
 const generatedSampleSchema = z.object({
@@ -48,7 +57,10 @@ Schema you must emit (JSON object, no prose):
       "columnKey": string (optional — Excel column key to pull data from at print time),
       "fontSize": integer (px, optional, 8–48),
       "bold": boolean (optional),
-      "align": "left"|"center"|"right" (optional)
+      "align": "left"|"center"|"right" (optional),
+      "inlineWithNext": boolean (optional — see layout rule below),
+      "dateMode": "today"|"custom" (optional — only for kind:"date"),
+      "dateFormat": string (optional — only for kind:"date", tokens: YYYY YY MMM MM DD D)
     }
   ]
 }
@@ -59,15 +71,18 @@ Rules for "kind":
 - sku: SKU / article / batch code shown as plain text
 - barcode: a 1D barcode (the bars themselves, not a printed number)
 - qrcode: a QR code
-- date: any date value (mfg, exp, packed)
+- date: any date value (mfg, exp, packed). For a date, prefer dateMode:"today" with a dateFormat matching how the date is written in the image (e.g. "DD/MM/YYYY"); use dateMode:"custom" with staticValue only if it is clearly a fixed, non-changing date.
 - text: any static label text not driven by data (e.g. "Best before:")
 - custom: anything else
 
 Rules for columnKey vs staticValue:
-- If a field shows a value that varies per product (the actual product name, price, SKU, barcode value, date), set "columnKey" so it pulls from a spreadsheet at print time. Use sensible keys: "product", "mrp", "sku", "date".
+- If a field shows a value that varies per product (the actual product name, price, SKU, barcode value), set "columnKey" so it pulls from a spreadsheet at print time. Use sensible keys: "product", "mrp", "sku".
 - If a field is the same on every label (e.g. the brand line "ACME Foods", or a fixed disclaimer), set "staticValue" and omit columnKey.
 
-Order fields top-to-bottom as they visually appear in the image. Estimate width/height from the image's aspect ratio assuming a real-world product label. Always include at least one field. Output JSON only.`;
+LAYOUT RULE — same-line grouping (IMPORTANT):
+- When two or more fields appear side-by-side on the SAME horizontal row in the image (a very common pattern is a barcode, a QR code, and a date sharing one row), set "inlineWithNext": true on every field in that row EXCEPT the last one. This makes them print on a single line, left-to-right, instead of stacked. Fields that occupy their own row should omit inlineWithNext (or set it false).
+
+Order fields top-to-bottom (and, within a shared row, left-to-right) as they visually appear in the image. Estimate width/height from the image's aspect ratio assuming a real-world product label. Always include at least one field. Output JSON only.`;
 
 interface OpenAIChatResponse {
   choices?: { message?: { content?: string | null } }[];
