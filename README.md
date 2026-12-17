@@ -1,5 +1,27 @@
 # PrintMRP
 
+## Run everything locally (backend + new frontend)
+
+```bash
+# 1. Database — any local PostgreSQL 16, or:
+docker compose -f docker-compose.backend.yml up -d db
+
+# 2. Backend (repo root)
+cp .env.example .env        # set DATABASE_URL, JWT_SECRET, SEED_ADMIN_*
+npm install
+npx prisma migrate deploy && npm run seed
+npm run dev                 # API → http://localhost:4000
+
+# 3. Frontend (second terminal)
+cd frontend && npm install && npm run dev   # UI → http://localhost:5173
+```
+
+Sign in as admin at http://localhost:5173/admin/login with your `SEED_ADMIN_*`
+credentials, or create a customer account from the sign-in page.
+See [frontend/README.md](frontend/README.md) for the full UI tour.
+
+---
+
 A clean, monochromatic POS-style web app for designing and printing MRP labels.
 Customer site (sample builder, Excel-driven print runs, mock Khalti / eSewa) and
 admin portal (verify payments, manage customers, create samples on their behalf).
